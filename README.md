@@ -1,6 +1,6 @@
 # Muster
 
-A group buff checker for **WoW Forever** dungeons and raids. Between pulls it shows who is missing which buff, which class should cast it, and what is about to run out.
+A group buff checker for **WoW Forever** dungeons and raids. Between pulls it shows who is missing which buff, which class should cast it, and what is about to run out, and lets you hand out your own buffs with a click.
 
 Download it from CurseForge, or grab this repo and copy the `Muster` folder into `World of Warcraft\_forever_\Interface\AddOns\`.
 
@@ -15,9 +15,22 @@ Download it from CurseForge, or grab this repo and copy the `Muster` folder into
 
 Type `/muster` in game to open it.
 
+## Click to cast
+
+Muster can cast your own buffs for you, one click per cast:
+
+- **Click a name** on your class's card on the Check tab, or a missing buff tile in the Roster, to cast that buff on them. **Shift-click** casts the group version on their party (Prayer of Fortitude, Arcane Brilliance, Gift of the Wild, Greater Blessings). **Right-click** shows all of their buffs.
+- **Party / Group buttons** on each of your buffs cast the group version on the party missing it most. Shouts and auras get a **Cast** button.
+- **Buff next:** set a key in Settings. Each press buffs the next player who needs one of your buffs, tanks first, and switches to the group version when three or more in a party need it. Works with the window closed.
+- **Ranks:** Priests, Mages, Druids and Paladins can choose which rank of each buff they cast. Players too low level for your best rank automatically get the best rank they can receive.
+- **Paladins** choose which blessing tanks, healers, casters and physical damage dealers get. If someone already has it from another Paladin, you give your next one.
+- A short message confirms each cast or says why it failed, like "Jimi is out of range" or "No Sacred Candle".
+
+Casting switches itself off during combat. The Muster window stays free to close and move at all times.
+
 ## Limits
 
-Muster reads buffs out of combat and between pulls. It pauses during fights and updates as soon as the fight ends. Flasks, elixirs, food and world buffs are matched by their English names.
+Muster reads buffs, and casts them, out of combat and between pulls. It pauses during fights and updates as soon as the fight ends. Flasks, elixirs, food and world buffs are matched by their English names.
 
 ## Found a bug, or have an idea?
 

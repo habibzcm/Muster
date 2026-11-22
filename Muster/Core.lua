@@ -1,7 +1,7 @@
 -- Muster - core: reads the group's buffs out of combat and works out who has what and who still needs what.
 local ADDON_NAME, ns = ...
 local D = ns.Data
-ns.VERSION = "0.4.1"
+ns.VERSION = "0.5.0-beta"
 
 local DEFAULTS = {
     scale = 1, expireSecs = 180, consumableSecs = 300, hideIdle = false,
@@ -9,6 +9,9 @@ local DEFAULTS = {
     sort = "missing", missingOnly = false, roleFilter = "all", raidGroups = true, showOffline = true,
     optionalCount = false, reportTo = "auto", reportExpiring = false,
     tracked = {}, custom = {}, nextId = 1,
+    -- click to cast
+    castEnabled = true, preferGroup = true, autoRank = true, ranks = {}, noDownrank = {},
+    blessPref = { tank = "kings", healer = "wisdom", caster = "wisdom", physical = "might" },
 }
 ns.DEFAULTS = DEFAULTS
 
@@ -339,7 +342,7 @@ function ns.Scan()
                     m.auras = list
                     prev[name] = { auras = list, time = now }
                 end
-                if class and not m.dead then present[class] = (present[class] or 0) + 1 end
+                if class then present[class] = (present[class] or 0) + 1 end   -- dead casters still count: they'll be back up
             else
                 m.auras = (prev[name] and prev[name].auras) or {}
             end
@@ -364,7 +367,7 @@ function ns.Scan()
             local c = { def = d, have = {}, missing = {}, partial = {}, soon = {}, unknown = {}, eligible = 0, casters = {} }
             for _, cl in ipairs(d.from or {}) do
                 for _, m in ipairs(members) do
-                    if m.class == cl and m.online and not m.dead then c.casters[#c.casters + 1] = m end
+                    if m.class == cl and m.online then c.casters[#c.casters + 1] = m end
                 end
             end
             c.provided = d.from == nil or #c.casters > 0

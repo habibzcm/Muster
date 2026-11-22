@@ -294,6 +294,11 @@ function UI.BuildCheck(parent)
         l.right:SetPoint("TOPRIGHT", -8, -9)
         l.bar = W.Bar(l, 64, 5)
         l.bar:SetPoint("RIGHT", l.right, "LEFT", -10, 0)
+        l.castBtn = W.Button(l, { text = "Cast", icon = "bolt", h = 24, size = 10, style = "accent" })
+        l.castBtn:SetPoint("TOPRIGHT", -6, -5)
+        l.castBtn:SetFrameLevel(base + 7)
+        l.castBtn:SetScript("OnEnter", function(self) if ns.Cast then ns.Cast.Hover(self) end end)
+        l.castBtn:Hide()
         l:SetScript("OnEnter", function(self) self.hover:SetShown(true); self.hover:SetColor(C.hover, 0.35); if self.d then UI.BuffTooltip(self.tile, self.d) end end)
         l:SetScript("OnLeave", function(self) self.hover:SetShown(false); GameTooltip:Hide() end)
         l:SetScript("OnMouseUp", function(self) if self.d then UI.RosterFilter(self.d.key) end end)
@@ -303,7 +308,11 @@ function UI.BuildCheck(parent)
         local ch = UI.NameChip(body)
         ch:SetFrameLevel(base + 6)
         ch:EnableMouse(true)
+        ch.castIcon = W.Icon(ch, "bolt", 9, C.text)
+        ch.castIcon:SetPoint("RIGHT", -7, 0)
+        ch.castIcon:Hide()
         ch:SetScript("OnEnter", function(self)
+            if ns.Cast and ns.Cast.Hover(self) then return end
             if not self.m then return end
             local cc = UI.ClassColor(self.m)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -343,12 +352,15 @@ function UI.BuildCheck(parent)
         return r
     end)
 
-    local function Flow(items, x0, y, maxW)
+    local function Flow(items, x0, y, maxW, def)
         local x, used = x0, 1
         for _, it in ipairs(items) do
             local ch = chips:Acquire()
             ch.m = it.m
             ch:SetText(it.text, it.color, it.bg)
+            local castable = ns.Cast and ns.Cast.Bind(ch, def, it.m, { wheel = scroll }) or false
+            ch.castIcon:SetShown(castable)
+            if castable then ch:SetWidth(ch:GetWidth() + 12) end
             local w = ch:GetWidth()
             if x > x0 and x + w > x0 + maxW then x = x0; y = y - 27; used = used + 1 end
             ch:SetPoint("TOPLEFT", body, "TOPLEFT", x, y)
@@ -385,7 +397,7 @@ function UI.BuildCheck(parent)
     local function Busy(c) return c.todo > 0 or #c.soon > 0 or #c.unknown > 0 end
 
     -- one caster card. returns new y
-    local function Card(y, title, sub, icon, glyph, accent, items)
+    local function Card(y, title, sub, icon, glyph, accent, items, mine)
         local busy, done = {}, {}
         for _, c in ipairs(items) do
             if Busy(c) then busy[#busy + 1] = c else done[#done + 1] = c end
@@ -397,6 +409,9 @@ function UI.BuildCheck(parent)
         card:SetWidth(LW)
         card.sub:SetWidth(LW - 220)
         card.title:SetText(title)
+        if mine and ns.db.castEnabled and #busy > 0 then
+            sub = (sub and sub ~= "" and (sub .. "  ·  ") or "") .. "Click a name to cast, Shift-click for their party"
+        end
         card.sub:SetText(sub or "")
         if icon then
             card.tile:SetIcon(icon, accent or C.edge); card.tile.icon:Show(); card.glyph:SetText("")
@@ -419,6 +434,8 @@ function UI.BuildCheck(parent)
             end
             local d = c.def
             local l = lines:Acquire()
+            l.castBtn:Hide(); if ns.Cast then ns.Cast.Bind(l.castBtn, nil) end
+            l.right:ClearAllPoints(); l.right:SetPoint("TOPRIGHT", -8, -9)
             l.d = d
             l:SetPoint("TOPLEFT", body, "TOPLEFT", 12, cy)
             l:SetWidth(LW - 24)
@@ -433,7 +450,44 @@ function UI.BuildCheck(parent)
             elseif #c.soon > 0 then l.right:SetText(#c.soon .. " running out"); W.SetColor(l.right, C.warn)
             else l.right:SetText(#c.unknown .. " unreadable"); W.SetColor(l.right, C.sec) end
             local list = ChipsFor(c, "", false)
-            local used = Flow(list, 54, cy - 32, LW - 54 - 20)
+            -- your own class: a button for the group version (or the cast itself for shouts and auras)
+            l.castBtn:Hide()
+            if mine and ns.Cast then
+                local SPd = ns.Spells.byDef[d.key]
+                local target
+                if SPd and SPd.self then
+                    target = nil
+                    if ns.Cast.Bind(l.castBtn, d, nil, { wheel = scroll }) then
+                        l.castBtn:SetLabel("Cast"); l.castBtn:Show()
+                    end
+                elseif c.todo > 0 then
+                    -- the player whose party is missing it most
+                    local best, bestN = nil, 0
+                    for _, m in ipairs(c.missing) do
+                        local n = 0
+                        for _, x in ipairs(c.missing) do
+                            if not ns.snap.raid or (x.group or 1) == (m.group or 1) then n = n + 1 end
+                        end
+                        if n > bestN and m.online and not m.dead then best, bestN = m, n end
+                    end
+                    if best and ns.Cast.Bind(l.castBtn, d, best, { groupOnly = true, wheel = scroll }) then
+                        local p = ns.Cast.Plan(d, best, { groupOnly = true })
+                        if p and p.groupOnly then
+                            l.castBtn:SetLabel(ns.snap.raid and ("Group " .. (best.group or 1)) or "Party")
+                            l.castBtn:Show()
+                        else
+                            ns.Cast.Bind(l.castBtn, nil)
+                        end
+                    end
+                end
+                if l.castBtn:IsShown() then
+                    l.right:ClearAllPoints(); l.right:SetPoint("RIGHT", l.castBtn, "LEFT", -10, 0)
+                end
+            end
+            if not l.castBtn:IsShown() then
+                l.right:ClearAllPoints(); l.right:SetPoint("TOPRIGHT", -8, -9)
+            end
+            local used = Flow(list, 54, cy - 32, LW - 54 - 20, mine and d or nil)
             local h = 32 + used * 27 + 6
             l:SetHeight(h)
             cy = cy - h - 4
@@ -523,6 +577,8 @@ function UI.BuildCheck(parent)
         cy = y - 46
         for _, c in ipairs(cl) do
             local l = lines:Acquire()
+            l.castBtn:Hide(); if ns.Cast then ns.Cast.Bind(l.castBtn, nil) end
+            l.right:ClearAllPoints(); l.right:SetPoint("TOPRIGHT", -8, -9)
             l.d = c.def
             l:SetPoint("TOPLEFT", body, "TOPLEFT", x + 10, cy)
             l:SetWidth(RW - 20)
@@ -549,6 +605,8 @@ function UI.BuildCheck(parent)
             cy = y - 46
             for _, c in ipairs(s.unavailable) do
                 local l = lines:Acquire()
+            l.castBtn:Hide(); if ns.Cast then ns.Cast.Bind(l.castBtn, nil) end
+            l.right:ClearAllPoints(); l.right:SetPoint("TOPRIGHT", -8, -9)
                 l.d = c.def
                 l:SetPoint("TOPLEFT", body, "TOPLEFT", x + 10, cy)
                 l:SetWidth(RW - 20)
@@ -610,7 +668,7 @@ function UI.BuildCheck(parent)
             local names = {}
             for _, m in ipairs(p.casters) do names[#names + 1] = m.name end
             local y2 = Card(y, D.classNames[p.class] or p.class, table.concat(names, ", "), D.classIcons[p.class], nil,
-                UI.ClassColor(p.class), p.items)
+                UI.ClassColor(p.class), p.items, ns.Cast and p.class == ns.Cast.MyClass())
             if y2 ~= y then any = true end
             y = y2
         end

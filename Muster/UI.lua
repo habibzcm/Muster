@@ -28,6 +28,7 @@ UI.STATE = {
     unknown = { ring = C.muted, text = "Can't be read" },
     off     = { ring = C.line, text = "Offline or dead" },
     na      = { ring = C.line, text = "Not needed" },
+    nocast  = { ring = C.line, text = "Nobody here can cast it" },
 }
 
 function UI.Tint(c, t) return W.Mix(C.col, c, t) end
@@ -84,8 +85,12 @@ function UI.StateTile(parent, size)
     function t:Set(m, d)
         self.m, self.d = m, d
         local s, a, left, have, need = ns.StateOf(m, d)
+        -- missing, but nobody in the group can cast it: grey, not red (it isn't counted either)
+        local card = ns.snap.byKey and ns.snap.byKey[d.key]
+        if (s == "missing" or s == "partial") and card and not card.provided then s = "nocast" end
         self.s, self.a, self.left, self.haveN, self.needN = s, a, left, have, need
         self.q:Hide(); self.dash:Hide(); self.fill:SetShown(false); Badge(nil)
+        if ns.Cast then ns.Cast.Bind(self, d, m) end
         if s == "na" then
             self.icon:Hide(); self.ring:SetShown(false); self.dash:Show()
             return
@@ -105,11 +110,14 @@ function UI.StateTile(parent, size)
             self.fill:SetShown(true); self.fill:SetColor(C.bad, 0.12)
         elseif s == "unknown" then
             self:SetIcon(d.icon, st.ring, true); self.icon:SetAlpha(0.18); self.q:Show()
+        elseif s == "nocast" then
+            self:SetIcon(d.icon, st.ring, true); self.icon:SetAlpha(0.22)
         else
             self:SetIcon(d.icon, st.ring, true); self.icon:SetAlpha(0.15)
         end
     end
     t:SetScript("OnEnter", function(self)
+        if ns.Cast and ns.Cast.Hover(self) then return end
         if self.d then UI.BuffTooltip(self, self.d, self.m, self.s, self.a, self.left, self.haveN, self.needN) end
     end)
     t:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -139,6 +147,7 @@ function UI.BuffTooltip(owner, d, m, s, a, left, have, need)
     if m then
         local st = UI.STATE[s or "na"]
         local col = (s == "ok") and C.good or (s == "soon" or s == "partial") and C.warn or (s == "missing") and C.bad or C.muted
+        if s == "nocast" then col = C.sec end
         local line = st.text
         if s == "partial" then line = string.format("Has %d of %d", have or 0, need or 0) end
         if (s == "ok" or s == "soon") and left then line = line .. "  ·  " .. ns.Fmt(left) .. " left" end
@@ -207,6 +216,7 @@ function UI.SetView(v)
     end
     for _, t in ipairs(tabs) do t:SetActive(t.key == v) end
     if W.HidePopovers then W.HidePopovers() end
+    if ns.Cast then ns.Cast.Disarm() end
     UI.Refresh()
 end
 
@@ -297,6 +307,7 @@ function UI.Refresh()
     local v = UI.views[ns.db.view]
     if v and v.Refresh then v:Refresh() end
     if UI.RefreshDrawer then UI.RefreshDrawer() end
+    if ns.Cast then ns.Cast.Revalidate() end
 end
 
 ---------------------------------------------------------------------------
@@ -492,6 +503,7 @@ function UI.Build()
     end
     UI.Reflow()
     frame:HookScript("OnHide", function()
+        if ns.Cast then ns.Cast.Disarm() end
         if W.HidePopovers then W.HidePopovers() end
         if UI.CloseDrawer then UI.CloseDrawer(true) end
     end)
@@ -693,6 +705,7 @@ end
 
 function UI.ShowPlayer(m)
     UI.Build()
+    if ns.Cast then ns.Cast.Disarm() end
     if not drawer then drawer = BuildDrawer(); UI.drawer = drawer end
     FillDrawer(m)
     if not drawer:IsShown() then drawer.slide = 1; drawer:Show() end
@@ -706,6 +719,105 @@ function UI.RefreshDrawer()
             if m.name == drawer.m.name then FillDrawer(m); return end
         end
     end
+end
+
+---------------------------------------------------------------------------
+-- Buff next key: press a key to bind it
+---------------------------------------------------------------------------
+function UI.CaptureNextKey()
+    if InCombatLockdown and InCombatLockdown() then UI.Toast("Set the key out of combat.", C.warn); return end
+    if ns.Cast then ns.Cast.Build() end
+    local cap = UI.capture
+    if not cap then
+        cap = CreateFrame("Frame", nil, UIParent)
+        cap:SetAllPoints(UIParent)
+        cap:SetFrameStrata("FULLSCREEN_DIALOG")
+        cap:EnableKeyboard(true)
+        cap:EnableMouse(true)
+        cap.shade = cap:CreateTexture(nil, "BACKGROUND")
+        cap.shade:SetAllPoints()
+        cap.shade:SetColorTexture(0, 0, 0, 0.6)
+        cap.text = W.Text(cap, 18, "S", "Press a key for Buff next", C.text, "CENTER")
+        cap.text:SetPoint("CENTER", 0, 30)
+        cap.sub = W.Text(cap, 12, "R", "Modifiers work too, like Shift+F. Esc cancels.", C.sec, "CENTER")
+        cap.sub:SetPoint("TOP", cap.text, "BOTTOM", 0, -10)
+        cap:Hide()
+        cap:SetScript("OnKeyDown", function(self, key)
+            if key == "LSHIFT" or key == "RSHIFT" or key == "LCTRL" or key == "RCTRL" or key == "LALT" or key == "RALT" then return end
+            self:Hide()
+            if key == "ESCAPE" or (InCombatLockdown and InCombatLockdown()) then return end
+            local combo = key
+            if IsAltKeyDown and IsAltKeyDown() then combo = "ALT-" .. combo end
+            if IsControlKeyDown and IsControlKeyDown() then combo = "CTRL-" .. combo end
+            if IsShiftKeyDown and IsShiftKeyDown() then combo = "SHIFT-" .. combo end
+            local old = ns.Cast.NextKey()
+            if old and SetBinding then SetBinding(old) end
+            if SetBindingClick then SetBindingClick(combo, "MusterNextButton", "LeftButton") end
+            if SaveBindings and GetCurrentBindingSet then SaveBindings(GetCurrentBindingSet()) end
+            UI.Toast("Buff next is on " .. combo, C.good)
+            ns.Request()
+            UI.Refresh()
+        end)
+        cap:SetScript("OnMouseDown", function(self) self:Hide() end)
+        UI.capture = cap
+    end
+    cap:Show()
+end
+
+function UI.ClearNextKey()
+    if InCombatLockdown and InCombatLockdown() then return end
+    local k = ns.Cast and ns.Cast.NextKey()
+    if k and SetBinding then SetBinding(k) end
+    if SaveBindings and GetCurrentBindingSet then SaveBindings(GetCurrentBindingSet()) end
+    UI.Toast("Buff next key cleared.", C.sec)
+    UI.Refresh()
+end
+
+---------------------------------------------------------------------------
+-- Toast: a short message near the bottom of the window (or the top of the screen when it's closed)
+---------------------------------------------------------------------------
+local toast
+function UI.Toast(text, col)
+    col = col or C.text2
+    if not toast then
+        toast = CreateFrame("Frame", "MusterToast", UIParent)
+        toast:SetHeight(34)
+        toast:SetFrameStrata("DIALOG")
+        toast:SetFrameLevel(60)
+        W.Shadow(toast, 17, 12, 0.5)
+        toast.edge = W.Round(toast, C.edge, 17)
+        toast.body = W.Round(toast, C.pop, 16, "BACKGROUND", 1, 1)
+        toast.dot = W.Dot(toast, 8, C.good)
+        toast.dot:SetPoint("LEFT", 14, 0)
+        toast.text = W.Text(toast, 12, "M", "", C.text)
+        toast.text:SetPoint("LEFT", 30, 0)
+        toast:Hide()
+        toast:SetScript("OnUpdate", function(self, dt)
+            self.t = self.t + dt
+            local a
+            if self.t < 0.15 then a = self.t / 0.15
+            elseif self.t < 2.6 then a = 1
+            elseif self.t < 3.0 then a = 1 - (self.t - 2.6) / 0.4
+            else self:Hide(); return end
+            self:SetAlpha(a)
+        end)
+    end
+    toast.text:SetText(text)
+    W.SetColor(toast.text, C.text)
+    toast.dot:SetVertexColor(col[1], col[2], col[3], 1)
+    toast.edge:SetColor(W.Mix(C.edge, col, 0.4))
+    toast:SetWidth(math.floor(toast.text:GetStringWidth() + 46))
+    toast:ClearAllPoints()
+    if frame and frame:IsShown() then
+        toast:SetScale(frame:GetScale() or 1)
+        toast:SetPoint("BOTTOM", frame, "BOTTOM", 0, 22)
+    else
+        toast:SetScale(1)
+        toast:SetPoint("TOP", UIParent, "TOP", 0, -190)
+    end
+    toast.t = 0
+    toast:SetAlpha(0)
+    toast:Show()
 end
 
 ---------------------------------------------------------------------------
@@ -777,7 +889,10 @@ function UI.RefreshPill()
 end
 
 function ns.Init()
-    ns.SetWanted(function() return (frame and frame:IsShown()) or PillWanted() end)
+    ns.SetWanted(function()
+        return (frame and frame:IsShown()) or PillWanted() or (ns.Cast and ns.Cast.NextKey() ~= nil)
+    end)
+    if ns.Cast then ns.Cast.Init() end
     ns.Listen(function() UI.Refresh(); UI.RefreshPill() end)
     UI.RefreshPill()
     local f = CreateFrame("Frame")

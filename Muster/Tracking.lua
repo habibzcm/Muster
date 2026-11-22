@@ -70,7 +70,7 @@ local function BuildDialog()
 
     local cap = UI.Caption(P, "Buff name or spell ID")
     Part(cap, 22)
-    P.query = Part(W.Edit(P, IW, 38, "e.g. Blessing of Salvation, or 1038", "search"), 46)
+    P.query = Part(W.Edit(P, IW, 38, "e.g. Inner Fire, or a spell ID", "search"), 46)
     P.query.onChange = function(self) form.query = self:GetText(); P:Preview() end
 
     local pv = CreateFrame("Frame", nil, P)
@@ -225,6 +225,7 @@ local function BuildDialog()
 end
 
 function UI.OpenAddBuff(pre)
+    if ns.Cast then ns.Cast.Disarm() end
     UI.Open("tracking")
     if UI.CloseDrawer then UI.CloseDrawer() end
     ResetForm(pre)

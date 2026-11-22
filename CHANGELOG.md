@@ -1,5 +1,18 @@
 # Muster
 
+## 0.5.0-beta
+- Click to cast: click a name on your own class's card, or a buff tile in the Roster or the player panel, to cast that buff on them. Shift-click casts the group version on their party (Prayer of Fortitude, Arcane Brilliance, Gift of the Wild, Greater Blessings). Right-click shows all of their buffs.
+- A "Party" or "Group N" button on each of your buffs casts the group version on the party missing it most; shouts and auras get a "Cast" button.
+- Buff next: bind a key in Settings. Each press buffs the next player who needs one of your buffs, tanks first, and uses the group version when 3 or more in a party need it. Works with the window closed.
+- Ranks: choose which rank of each buff you cast, and by default players too low level for your best rank get the best one they can receive. If your class can't cast lower ranks, Muster notices and sticks to your best rank.
+- Paladins: choose which blessing tanks, healers, casters and physical damage dealers get. If someone already has it from another Paladin, you give your next one.
+- Clear feedback: a short message when a cast lands or fails ("Jimi is out of range", "No Sacred Candle").
+- Safe in combat: casting switches itself off when a fight starts and the window stays free to close and move.
+- Blessing of Salvation is gone from WoW Forever, so Muster no longer looks for it.
+- Buffs nobody in the group can cast now show as grey tiles in the Roster and player panel, not red, matching the counts.
+- A caster who dies between pulls still counts as able to cast their buff, so the readiness score no longer jumps while they wait for a resurrect. Offline casters don't count.
+- Settings: the Ranks card shows for every class, and explains when your class always casts its best rank.
+
 ## 0.4.1
 - Settings no longer shows the "What Muster can read" diagnostics card. The same numbers are still available with /muster diag.
 - A real logo: a war banner with two rally chevrons. Shown in the window header and as the addon's icon in the AddOns list.

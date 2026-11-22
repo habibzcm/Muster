@@ -73,6 +73,80 @@ function UI.BuildSettings(parent)
 
     local function Dur(x) if x % 60 == 0 then return math.floor(x / 60) .. " min" end return math.floor(x) .. " s" end
 
+    -- Casting ---------------------------------------------------------------
+    local SP = ns.Spells
+    local myClass = ns.Cast and ns.Cast.MyClass() or select(2, UnitClass("player"))
+    local myLevel = UnitLevel("player") or 60
+
+    Card(1, "Casting", "Click a name or buff tile to cast your buff on that player. Paused during combat.", function(c, Row)
+        Row("Click to cast", "Left-click casts on the player, Shift-click on their party.",
+            W.Switch(c, function() return ns.db.castEnabled end, function(x) ns.db.castEnabled = x; ns.Request(); UI.Refresh() end))
+        local keyBtn = W.Button(c, { text = "Set key", icon = "bolt", h = 28, w = 120,
+            onClick = function(_, button) if button == "RightButton" then UI.ClearNextKey() else UI.CaptureNextKey() end end,
+            tip = { "Buff next", "Click to set a key, right-click to clear it. Each press buffs the next player who needs one of your buffs, tanks first. Works with the window closed." } })
+        keyBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        function keyBtn:Refresh()
+            local k = ns.Cast and ns.Cast.NextKey()
+            self:SetLabel(k or "Set key")
+        end
+        Row("Buff next key", "Each press buffs the next player who needs one of your buffs.", keyBtn)
+        Row("Group version for 3 or more", "Buff next casts the party-wide buff when 3+ in a party need it.",
+            W.Switch(c, function() return ns.db.preferGroup end, function(x) ns.db.preferGroup = x; ns.Request() end))
+    end)
+
+    -- ranks, only for your own class's buffs that have more than one rank
+    local rankRows = {}
+    for key, info in pairs(SP.byDef) do
+        if info.class == myClass and info.single and info.single.ranks and #info.single.ranks > 1 then
+            rankRows[#rankRows + 1] = { key = key, single = info.single, title = ns.defByKey[key] and ns.defByKey[key].title or info.single.name }
+        end
+        if info.class == myClass and info.blessing then
+            for _, b in ipairs(SP.BLESSINGS) do
+                if #b.single.ranks > 1 then rankRows[#rankRows + 1] = { key = "bless:" .. b.key, single = b.single, title = b.single.name } end
+            end
+        end
+    end
+    table.sort(rankRows, function(a, b) return a.title < b.title end)
+    if #rankRows == 0 then
+        local cname = (ns.Data.classNames[myClass] or "Your class")
+        Card(2, "Ranks", "Which rank of each buff you cast.", function(c, Row, Skip, Y)
+            local t = W.Text(c, 11, "R", cname .. "s always cast their best rank, so there is nothing to choose here. "
+                .. "Priests, Mages, Druids and Paladins can pick a rank for each of their buffs.", C.sec)
+            t:SetPoint("TOPLEFT", 18, Y())
+            t:SetWidth(CW - 36)
+            fit[#fit + 1] = { t, 36 }
+            t:SetJustifyH("LEFT")
+            if t.SetSpacing then t:SetSpacing(3) end
+            Skip(40)
+        end)
+    else
+        Card(2, "Ranks", "Which rank you cast. Highest is best for most players.", function(c, Row)
+            Row("Lower rank for low-level players", "Uses the best rank they can receive.",
+                W.Switch(c, function() return ns.db.autoRank end, function(x) ns.db.autoRank = x; ns.Request() end))
+            for _, r in ipairs(rankRows) do
+                local opts = { { key = 0, text = "Highest" } }
+                for i, rk in ipairs(r.single.ranks) do
+                    if rk[2] <= myLevel then opts[#opts + 1] = { key = i, text = "Rank " .. i .. "  (level " .. rk[2] .. ")" } end
+                end
+                local key = r.key
+                Row(r.title, nil, W.Dropdown(c, 170, opts, function() return ns.db.ranks[key] or 0 end,
+                    function(v) ns.db.ranks[key] = (v ~= 0) and v or nil; ns.Request() end, 28))
+            end
+        end)
+    end
+
+    if myClass == "PALADIN" then
+        local bopts = {}
+        for _, b in ipairs(SP.BLESSINGS) do bopts[#bopts + 1] = { key = b.key, text = "Blessing of " .. b.text } end
+        Card(2, "Blessings", "Which blessing each kind of player gets from you. If someone already has it, you give your next one.", function(c, Row)
+            for _, role in ipairs(SP.BLESS_ROLES) do
+                local rk = role.key
+                Row(role.text, nil, W.Dropdown(c, 190, bopts, function() return ns.db.blessPref[rk] or role.default end,
+                    function(v) ns.db.blessPref[rk] = v; ns.Request() end, 28))
+            end
+        end)
+    end
+
     Card(1, "Timers", "When a buff counts as running out.", function(c, Row)
         Row("Class buffs", "Fortitude, Mark, Intellect and the rest.",
             W.Stepper(c, function() return ns.db.expireSecs end, function(x) ns.db.expireSecs = x; ns.Request() end, 30, 900, 30, Dur))
