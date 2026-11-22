@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: Muster
+## Notes: Group buff checker for dungeons and raids: see who is missing what, and who should cast it.
+## Author: Habibz
+## Version: 0.4.1
+## IconTexture: Interface\AddOns\Muster\media\logo
+## SavedVariables: MusterDB
+
+Data.lua
+Widgets.lua
+Core.lua
+UI.lua
+Check.lua
+Roster.lua
+Tracking.lua
+Settings.lua

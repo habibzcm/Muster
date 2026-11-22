@@ -1,0 +1,151 @@
+-- Muster - Settings.
+local ADDON_NAME, ns = ...
+local W, D, UI = ns.W, ns.Data, ns.UI
+local C = W.C
+
+local GAP = 12
+
+function UI.BuildSettings(parent)
+    local v = CreateFrame("Frame", nil, parent)
+    v:SetAllPoints()
+    v:Hide()
+    local scroll = W.Scroll(v)
+    scroll:SetAllPoints()
+    scroll.viewH = UI.CH
+    local body = scroll.body
+    local BW = UI.CW - 12
+    local CW = math.floor((BW - GAP) / 2)
+    local colY = { 0, 0 }
+    local placed, fit = {}, {}   -- cards and text widths, re-applied after a resize
+    local refreshers = {}
+
+    -- card with rows: rows = { {label, desc, widget}, ... }
+    local function Card(col, title, sub, build)
+        local c = W.Panel(body, CW, 60, 16)
+        c:SetPoint("TOPLEFT", (col - 1) * (CW + GAP), colY[col])
+        placed[#placed + 1] = { c = c, col = col, y = colY[col] }
+        local t = W.Text(c, 14, "S", title, C.text)
+        t:SetPoint("TOPLEFT", 20, -18)
+        local s = W.Text(c, 11, "R", sub or "", C.muted)
+        s:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -4)
+        s:SetWidth(CW - 36)
+        fit[#fit + 1] = { s, 36 }
+        s:SetJustifyH("LEFT")
+        local y = -50
+        if sub and sub ~= "" then
+            local lines = math.max(1, math.ceil((s:GetStringWidth() or 0) / (CW - 40)))
+            y = -42 - lines * 15 - 12
+        end
+        local function Row(label, desc, widget, below)
+            local l = W.Text(c, 12, "M", label, C.text2)
+            l:SetPoint("TOPLEFT", 18, y)
+            if desc then
+                local d = W.Text(c, 10, "R", desc, C.muted)
+                d:SetPoint("TOPLEFT", l, "BOTTOMLEFT", 0, -3)
+                local reserve = below and 36 or (36 + (widget and widget:GetWidth() or 0) + 12)
+                d:SetWidth(CW - reserve)
+                fit[#fit + 1] = { d, reserve }
+                d:SetJustifyH("LEFT")
+            end
+            if widget then
+                widget:ClearAllPoints()
+                if below then
+                    widget:SetPoint("TOPLEFT", 18, y - (desc and 38 or 22))
+                else
+                    local rowH = desc and 30 or 16
+                    local wh = widget:GetHeight() or 20
+                    widget:SetPoint("TOPRIGHT", -18, y - math.floor((rowH - wh) / 2))
+                end
+                if widget.Refresh then refreshers[#refreshers + 1] = widget end
+            end
+            y = y - (desc and 40 or 28) - (below and 38 or 0)
+            local line = W.Line(c, C.line, 0.6)
+            line:SetPoint("TOPLEFT", 20, y + 6)
+            line:SetPoint("TOPRIGHT", -20, y + 6)
+            y = y - 6
+        end
+        build(c, Row, function(h) y = y - h end, function() return y end)
+        local h = -y + 10
+        c:Resize(nil, h)
+        colY[col] = colY[col] - h - GAP
+        return c
+    end
+
+    local function Dur(x) if x % 60 == 0 then return math.floor(x / 60) .. " min" end return math.floor(x) .. " s" end
+
+    Card(1, "Timers", "When a buff counts as running out.", function(c, Row)
+        Row("Class buffs", "Fortitude, Mark, Intellect and the rest.",
+            W.Stepper(c, function() return ns.db.expireSecs end, function(x) ns.db.expireSecs = x; ns.Request() end, 30, 900, 30, Dur))
+        Row("Consumables", "Flasks, elixirs and food.",
+            W.Stepper(c, function() return ns.db.consumableSecs end, function(x) ns.db.consumableSecs = x; ns.Request() end, 60, 1800, 60, Dur))
+    end)
+
+    Card(1, "Readiness", "What counts toward the readiness score. Muster updates between pulls and pauses during fights.", function(c, Row)
+        Row("Count optional buffs", "Thorns, Trueshot Aura, protection and world buffs.",
+            W.Switch(c, function() return ns.db.optionalCount end, function(x) ns.db.optionalCount = x; ns.Request() end))
+        Row("Hide buffs nobody can cast", "Leaves out the \"Nobody here can cast\" card on the Check tab.",
+            W.Switch(c, function() return ns.db.hideIdle end, function(x) ns.db.hideIdle = x; UI.Refresh() end))
+    end)
+
+    Card(2, "Posting to chat", "What the Post button in the header sends.", function(c, Row)
+        local dd = W.Dropdown(c, 150, { { key = "auto", text = "Raid or party" }, { key = "party", text = "Party" }, { key = "raid", text = "Raid" },
+            { key = "say", text = "Say" }, { key = "self", text = "Only me" } }, function() return ns.db.reportTo end,
+            function(k) ns.db.reportTo = k end, 30)
+        Row("Send to", "Where the Post button sends.", dd)
+        Row("Include buffs running out", nil,
+            W.Switch(c, function() return ns.db.reportExpiring end, function(x) ns.db.reportExpiring = x end))
+        local prev = W.Button(c, { text = "Preview", icon = "eye", h = 28, onClick = function()
+            local lines = ns.ReportLines()
+            if #lines == 0 then ns.Print("would post: everyone has their buffs.") end
+            for _, l in ipairs(lines) do ns.Print("would post: " .. l) end
+        end, tip = { "Preview", "Prints what would be posted, only to you." } })
+        Row("Try it", "Shows the lines in your own chat.", prev)
+    end)
+
+    Card(2, "Status pill", "A small floating badge with the group's state. Click it to open Muster.", function(c, Row)
+        Row("Show the pill", nil, W.Switch(c, function() return ns.db.pill end, function(x) ns.db.pill = x; UI.RefreshPill() end))
+        local dd = W.Dropdown(c, 170, { { key = "group", text = "In any group" }, { key = "instance", text = "Dungeons and raids" } },
+            function() return ns.db.pillWhere end, function(k) ns.db.pillWhere = k; UI.RefreshPill() end, 30)
+        Row("When", "Hidden when you're solo either way.", dd)
+    end)
+
+    Card(2, "Window", nil, function(c, Row)
+        Row("Size", nil, W.Stepper(c, function() return ns.db.scale end, function(x) ns.db.scale = x; UI.ApplyScale() end,
+            0.7, 1.5, 0.05, function(x) return math.floor(x * 100 + 0.5) .. "%" end))
+        Row("Positions", "Puts the window and the pill back in the middle.",
+            W.Button(c, { text = "Reset", icon = "refresh", h = 28, onClick = function() UI.ResetPositions() end }))
+    end)
+
+    Card(1, "Commands", nil, function(c, Row, Skip, Y)
+        local t = W.Text(c, 11, "R",
+            "/muster  open or close\n/muster check, roster, tracking, settings  open a tab\n/muster add <buff>  track a buff by name or ID\n/muster post  post who needs what\n/muster pill  show or hide the pill\n/muster reset  move windows back",
+            C.sec)
+        t:SetPoint("TOPLEFT", 18, Y())
+        t:SetWidth(CW - 36)
+        fit[#fit + 1] = { t, 36 }
+        t:SetJustifyH("LEFT")
+        if t.SetSpacing then t:SetSpacing(4) end
+        Skip(112)
+    end)
+
+    scroll:SetContentHeight(math.max(-colY[1], -colY[2]))
+
+    function v:Layout()
+        BW = UI.CW - 12
+        CW = math.floor((BW - GAP) / 2)
+        for _, p in ipairs(placed) do
+            p.c:ClearAllPoints()
+            p.c:SetPoint("TOPLEFT", body, "TOPLEFT", (p.col - 1) * (CW + GAP), p.y)
+            p.c:Resize(CW, nil)
+        end
+        for _, f in ipairs(fit) do f[1]:SetWidth(CW - f[2]) end
+        scroll.viewH = UI.CH
+        scroll:ScrollTo(scroll.offset)
+    end
+
+    function v:Refresh()
+        for _, w in ipairs(refreshers) do w:Refresh() end
+        if self.diag then self.diag:SetText(table.concat(ns.DiagText(), "\n")) end
+    end
+    return v
+end

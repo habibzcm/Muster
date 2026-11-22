@@ -1,0 +1,37 @@
+name: Bug report
+description: Something isn't working
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you see instead? A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Muster version
+      description: Shown in the AddOns list, or in Muster.toc
+      placeholder: "0.4.1"
+    validations:
+      required: true
+  - type: input
+    id: group
+    attributes:
+      label: Group
+      description: Solo, party or raid, and roughly which classes
+      placeholder: "5-man dungeon: warrior, priest, mage, rogue, paladin"
+  - type: textarea
+    id: diag
+    attributes:
+      label: Output of /muster diag
+      description: Type /muster diag in game and paste what it prints in chat
+      render: text
+  - type: textarea
+    id: errors
+    attributes:
+      label: Lua errors
+      description: If a red error box appeared, paste its text here
+      render: text
