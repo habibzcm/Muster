@@ -161,6 +161,19 @@ function UI.BuildSettings(parent)
             W.Switch(c, function() return ns.db.hideIdle end, function(x) ns.db.hideIdle = x; UI.Refresh() end))
     end)
 
+    Card(1, "Uptime", "How well buffs stay up over a dungeon or raid. See the Uptime tab.", function(c, Row)
+        Row("Record in dungeons and raids", "Starts by itself when you go in, and carries on if you come back within 30 minutes.",
+            W.Switch(c, function() return ns.db.uptimeAuto end, function(x) ns.db.uptimeAuto = x; if ns.Uptime then ns.Uptime.CheckZone() end end))
+        Row("Include consumables", "Flasks, elixirs and food count toward uptime.",
+            W.Switch(c, function() return ns.db.uptimeCons end, function(x) ns.db.uptimeCons = x; UI.Refresh() end))
+        Row("Runs to keep", "Older runs are removed as new ones finish.",
+            W.Stepper(c, function() return ns.db.uptimeKeep end, function(x) ns.db.uptimeKeep = x end, 5, 30, 5, function(x) return tostring(x) end))
+        local clear = W.ConfirmButton(c, { text = "Clear", icon = "trash", h = 28, confirmText = "Sure?" }, function()
+            if ns.Uptime then ns.Uptime.ClearHistory(); ns.Print("uptime history cleared.") end
+        end)
+        Row("Clear history", "Removes every finished run. The one being recorded stays.", clear)
+    end)
+
     Card(2, "Posting to chat", "What the Post button in the header sends.", function(c, Row)
         local dd = W.Dropdown(c, 150, { { key = "auto", text = "Raid or party" }, { key = "party", text = "Party" }, { key = "raid", text = "Raid" },
             { key = "say", text = "Say" }, { key = "self", text = "Only me" } }, function() return ns.db.reportTo end,
@@ -192,14 +205,14 @@ function UI.BuildSettings(parent)
 
     Card(1, "Commands", nil, function(c, Row, Skip, Y)
         local t = W.Text(c, 11, "R",
-            "/muster  open or close\n/muster check, roster, tracking, settings  open a tab\n/muster add <buff>  track a buff by name or ID\n/muster post  post who needs what\n/muster pill  show or hide the pill\n/muster reset  move windows back",
+            "/muster  open or close\n/muster check, roster, tracking, uptime, settings  open a tab\n/muster add <buff>  track a buff by name or ID\n/muster post  post who needs what\n/muster uptime start | stop | post  record by hand, end a run, post uptime\n/muster pill  show or hide the pill\n/muster reset  move windows back",
             C.sec)
         t:SetPoint("TOPLEFT", 18, Y())
         t:SetWidth(CW - 36)
         fit[#fit + 1] = { t, 36 }
         t:SetJustifyH("LEFT")
         if t.SetSpacing then t:SetSpacing(4) end
-        Skip(112)
+        Skip(130)
     end)
 
     scroll:SetContentHeight(math.max(-colY[1], -colY[2]))

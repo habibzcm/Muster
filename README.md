@@ -9,6 +9,7 @@ Download it from CurseForge, or grab this repo and copy the `Muster` folder into
 - **Check tab:** a readiness score, your group laid out like raid frames, and one card per class saying what it has to hand out and to whom
 - **Roster tab:** every player against every tracked buff, with timers, sorting, role filters and party groups in raids
 - **Tracking tab:** switch buffs on and off, or add your own by name or spell ID and choose who needs them
+- **Uptime tab:** how well every buff was kept up over a dungeon or raid, per player, per buff and per buffer, for boss fights, all fights or the whole run
 - Buffs nobody in the group can cast are set aside instead of counted as missing
 - Paladin blessings are counted per Paladin, so a player with two Paladins needs two blessings
 - Post who needs what to party or raid chat, start a ready check, and keep an eye on the group with a small floating status badge
@@ -28,9 +29,20 @@ Muster can cast your own buffs for you, one click per cast:
 
 Casting switches itself off during combat. The Muster window stays free to close and move at all times.
 
+## Uptime
+
+Muster records every dungeon and raid by itself. Open the **Uptime** tab (or type `/muster uptime`) to see:
+
+- **Group uptime** and a line per buff: how much of the time it was up, how often it fell off and how fast it came back.
+- **Players:** a heat map of every player against every buff. Hover a cell for details, including who cast it last.
+- **Buffers:** each caster's record, with a Top buffer.
+- **Boss fights, In combat, Whole run:** switch between them, or pick a single boss pull (kills and wipes are both kept).
+
+Seconds only count when they're fair: the player needs the buff, someone in the group can cast it, and the player is alive, online and in sight. Finished runs stay in history, and **Post uptime** sends a short summary to chat. `/muster uptime start` records an open-world session by hand.
+
 ## Limits
 
-Muster reads buffs, and casts them, out of combat and between pulls. It pauses during fights and updates as soon as the fight ends. Flasks, elixirs, food and world buffs are matched by their English names.
+The Check and Roster tabs, and casting, work out of combat and between pulls: they pause during fights and update as soon as the fight ends. Uptime keeps measuring during fights, but if the game hides other players' buffs in combat, those moments are skipped (never counted as missing) and the tab says so. Flasks, elixirs, food and world buffs are matched by their English names.
 
 ## Found a bug, or have an idea?
 

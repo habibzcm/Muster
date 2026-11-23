@@ -1,7 +1,7 @@
 -- Muster - core: reads the group's buffs out of combat and works out who has what and who still needs what.
 local ADDON_NAME, ns = ...
 local D = ns.Data
-ns.VERSION = "0.5.0-beta"
+ns.VERSION = "0.6.0-beta"
 
 local DEFAULTS = {
     scale = 1, expireSecs = 180, consumableSecs = 300, hideIdle = false,
@@ -12,6 +12,8 @@ local DEFAULTS = {
     -- click to cast
     castEnabled = true, preferGroup = true, autoRank = true, ranks = {}, noDownrank = {},
     blessPref = { tank = "kings", healer = "wisdom", caster = "wisdom", physical = "might" },
+    -- uptime
+    uptimeAuto = true, uptimeCons = true, uptimeKeep = 15, uptimeSeg = "combat", uptimeTab = "players",
 }
 ns.DEFAULTS = DEFAULTS
 
@@ -224,6 +226,8 @@ local function SubgroupOf(unit, raid)
     end
     return 1
 end
+
+ns.ReadAuras, ns.Tokens, ns.RoleOf, ns.SubgroupOf = ReadAuras, Tokens, RoleOf, SubgroupOf
 
 ---------------------------------------------------------------------------
 -- States
@@ -670,7 +674,16 @@ SlashCmdList["MUSTER"] = function(msg)
     local cmd, arg = msg:match("^(%S*)%s*(.*)$")
     if cmd == "" or cmd == "toggle" then
         if ns.UI then ns.UI.Toggle() end
-    elseif cmd == "roster" or cmd == "buffs" or cmd == "settings" or cmd == "overview" or cmd == "check" or cmd == "tracking" then
+    elseif cmd == "uptime" and arg ~= "" then
+        local U = ns.Uptime
+        if arg == "start" then U.StartManual(); ns.Print("recording uptime: " .. U.RunTitle(U.Current()) .. ".")
+        elseif arg == "stop" or arg == "end" then
+            if U.Current() then U.Stop(); ns.Print("run ended and kept in history.") else ns.Print("nothing is being recorded.") end
+        elseif arg == "post" then
+            local r = U.Current() or U.History()[1]
+            if r then U.PostSummary(r, ns.db.uptimeSeg) else ns.Print("no uptime recorded yet.") end
+        else ns.Print("/muster uptime  open the tab  ·  start  ·  stop  ·  post") end
+    elseif cmd == "roster" or cmd == "buffs" or cmd == "settings" or cmd == "overview" or cmd == "check" or cmd == "tracking" or cmd == "uptime" then
         if ns.UI then ns.UI.Open(cmd) end
     elseif cmd == "add" and arg ~= "" then
         local e, err = ns.SaveCustom({ query = arg, wants = "all", cat = "custom" })
@@ -691,6 +704,6 @@ SlashCmdList["MUSTER"] = function(msg)
         if ns.UI then ns.UI.ResetPositions() end
         ns.Print("window and pill moved back to the middle.")
     else
-        ns.Print("/muster  open  ·  check  ·  roster  ·  tracking  ·  settings  ·  add <buff>  ·  post  ·  pill  ·  scale <n>  ·  reset  ·  diag")
+        ns.Print("/muster  open  ·  check  ·  roster  ·  tracking  ·  uptime  ·  settings  ·  add <buff>  ·  post  ·  pill  ·  scale <n>  ·  reset  ·  diag")
     end
 end

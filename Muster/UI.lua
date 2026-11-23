@@ -203,11 +203,13 @@ local TABS = {
     { key = "check",    text = "Check",    icon = "sparkles" },
     { key = "roster",   text = "Roster",   icon = "users" },
     { key = "tracking", text = "Tracking", icon = "bolt" },
+    { key = "uptime",   text = "Uptime",   icon = "clock" },
     { key = "settings", text = "Settings", icon = "settings" },
 }
 
 function UI.SetView(v)
     if v == "overview" then v = "check" elseif v == "buffs" then v = "tracking" end
+    if v == "uptime" and UI.views.uptime then UI.views.uptime.sel = nil end
     if not UI.views[v] then v = "check" end
     ns.db.view = v
     for k, f in pairs(UI.views) do
@@ -231,7 +233,7 @@ local function BuildTabs(parent)
     bar:SetHeight(40)
     bar.edge = W.Round(bar, C.line, 12)
     bar.bg = W.Round(bar, C.input, 11, "BACKGROUND", 1, 1)
-    local x, TW = 4, 106
+    local x, TW = 4, 96
     for i, t in ipairs(TABS) do
         local b = CreateFrame("Button", nil, bar)
         b:SetSize(TW, 32)
@@ -342,9 +344,14 @@ function UI.Reflow()
     end
     -- narrow window: shorter header buttons so the tabs never collide with them
     if head.post then
-        local narrow = w < 980
+        local narrow = w < 1100
         head.post:SetLabel(narrow and "" or "Post")
         head.rc:SetLabel(narrow and "Ready" or "Ready check")
+    end
+    -- the line under the title stops before the tabs
+    if head.sub and head.bar then
+        local tabsLeft = (w - (head.bar:GetWidth() or 500)) / 2
+        head.sub:SetWidth(math.max(80, tabsLeft - (UI.PAD + 52) - 14))
     end
     for _, v in pairs(UI.views) do if v.Layout then v:Layout() end end
     UI.Refresh()
@@ -414,11 +421,12 @@ function UI.Build()
     lt:SetTexture(W.MEDIA .. "logo")
     head.title = W.Text(frame, 18, "S", "Muster", C.text)
     head.title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 12, -2)
-    head.sub = W.Text(frame, 11, "R", "", C.sec)
+    head.sub = W.Cell(frame, 11, "R", 200, C.sec)
     head.sub:SetPoint("TOPLEFT", head.title, "BOTTOMLEFT", 0, -4)
 
     local bar = BuildTabs(frame)
     bar:SetPoint("TOP", frame, "TOP", 0, -19)
+    head.bar = bar
 
     local close = W.Button(frame, { icon = "x", w = 34, h = 34, style = "ghost", onClick = function() frame:Hide() end,
         tip = { "Close", "Esc closes it too." } })
@@ -473,6 +481,7 @@ function UI.Build()
     UI.views.check = UI.BuildCheck(area)
     UI.views.roster = UI.BuildRoster(area)
     UI.views.tracking = UI.BuildTracking(area)
+    UI.views.uptime = UI.BuildUptime(area)
     UI.views.settings = UI.BuildSettings(area)
 
     frame:HookScript("OnShow", function(self)

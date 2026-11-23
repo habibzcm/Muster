@@ -1,5 +1,19 @@
 # Muster
 
+## 0.6.0-beta
+- **New Uptime tab: how well buffs were kept up.** Muster records every dungeon and raid by itself and shows, for each buff, how much of the time it was actually up - for boss fights, all fights, or the whole run.
+  - **Group uptime ring** and a line per buff with its percentage, how often it fell off and how fast it came back.
+  - **Players:** a heat map of every player against every buff (green 95%+, amber 80%+, red below). Hover a cell for time up, time missing, drops, rebuff time and who cast it last. Lowest first, or by name.
+  - **Buffers:** each caster's record - how well their buffs stayed up on the players they buffed, players covered, drops and average rebuff time - with a Top buffer.
+  - **Boss fights:** every pull is kept on its own (kills and wipes), so you can look at a single fight.
+  - **Fair numbers:** a second only counts when the player needs the buff, someone in the group can cast it, and the player is alive, online and in sight. Blessings count per Paladin. Buffs nobody cast are listed apart instead of pulling the number down. Death isn't a drop.
+  - **History:** finished runs are kept (15 by default) to look back at, and coming back within 30 minutes (corpse run, repairs) continues the same run. Start a session by hand for world bosses.
+  - **Post uptime** sends a short summary to chat: each buff, the lowest players and the top buffer.
+  - **Buffs in combat:** WoW Forever may hide other players' buffs during fights. Muster checks this as you play, says what it found on the tab, skips hidden moments instead of counting them as missing, and always measures everyone between pulls.
+- Settings: a new Uptime card (record in dungeons and raids, include consumables, runs to keep, clear history).
+- Commands: `/muster uptime` opens the tab; `/muster uptime start | stop | post`.
+- The header tabs are slightly narrower to make room for the new tab, and the line under the title no longer runs into them.
+
 ## 0.5.0-beta
 - Click to cast: click a name on your own class's card, or a buff tile in the Roster or the player panel, to cast that buff on them. Shift-click casts the group version on their party (Prayer of Fortitude, Arcane Brilliance, Gift of the Wild, Greater Blessings). Right-click shows all of their buffs.
 - A "Party" or "Group N" button on each of your buffs casts the group version on the party missing it most; shouts and auras get a "Cast" button.
