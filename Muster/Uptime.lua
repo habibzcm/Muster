@@ -263,25 +263,32 @@ local function Read(unit, name, now, inCombat, isMe)
     local c = cache[name]
     if c and c.token == unit and not dirty[unit] and now - c.at < REREAD then return c end
     dirty[unit] = nil
-    local list, secret = ns.ReadAuras(unit)
-    c = { at = now, token = unit, map = {}, hidden = secret > 0 and #list == 0, partial = secret > 0 and #list > 0 }
-    if not c.hidden then
-        local names = {}
-        for _, a in ipairs(list) do
-            for _, d in ipairs(ns.DefsFor(a)) do
-                local e = c.map[d.key]
-                if not e then e = { n = 0, srcs = {} }; c.map[d.key] = e; names[d.key] = {} end
-                local nm = (a.name and a.name:lower() or tostring(a.id)):gsub("^greater ", "")
-                if d.kind ~= "count" then e.n = 1 elseif not names[d.key][nm] then names[d.key][nm] = true; e.n = e.n + 1 end
-                if a.srcName then e.srcs[a.srcName] = true end
-                if inCombat and not isMe then
-                    if a.srcName then probe.sRead = probe.sRead + 1 else probe.sHidden = probe.sHidden + 1 end
-                end
+    local list, secret, gaps = ns.ReadAuras(unit)
+    gaps = gaps or 0
+    -- hidden: nothing readable; partial: some entries hidden or unrecognisable, so "not found" isn't proof of "missing"
+    c = { at = now, token = unit, map = {}, hidden = #list == 0 and (secret > 0 or gaps > 0), partial = secret > 0 or gaps > 0 }
+    local names = {}
+    for _, a in ipairs(list) do
+        local defs = ns.DefsFor(a)
+        -- between pulls the name is visible: remember the ID, for fights where only the ID shows
+        if not inCombat and a.name and a.id and #defs > 0 then ns.LearnAuraId(a.id, defs) end
+        if #defs == 0 and not a.name then c.partial = true end
+        for _, d in ipairs(defs) do
+            local e = c.map[d.key]
+            if not e then e = { n = 0, srcs = {} }; c.map[d.key] = e; names[d.key] = {} end
+            local nm = (a.name and a.name:lower() or tostring(a.id)):gsub("^greater ", "")
+            if d.kind ~= "count" then e.n = 1 elseif not names[d.key][nm] then names[d.key][nm] = true; e.n = e.n + 1 end
+            if a.srcName then e.srcs[a.srcName] = true end
+            -- when it runs out (GetTime clock); 0 = no end time known or never runs out
+            local ex = (type(a.exp) == "number" and a.exp > 0) and a.exp or 0
+            if e.exp == nil then e.exp = ex elseif ex == 0 or e.exp == 0 then e.exp = 0 else e.exp = math.max(e.exp, ex) end
+            if inCombat and not isMe then
+                if a.srcName then probe.sRead = probe.sRead + 1 else probe.sHidden = probe.sHidden + 1 end
             end
         end
     end
     if inCombat and not isMe then
-        if c.hidden then probe.cHidden = probe.cHidden + 1; cur.diag.cHidden = cur.diag.cHidden + 1
+        if c.hidden or c.partial then probe.cHidden = probe.cHidden + 1; cur.diag.cHidden = cur.diag.cHidden + 1
         else probe.cRead = probe.cRead + 1; cur.diag.cRead = cur.diag.cRead + 1 end
     end
     cache[name] = c
@@ -365,7 +372,8 @@ local function Sample(dt)
             if dead then wipe(lv) end
         elseif visible then
             local c = Read(unit, name, now, inCombat, isMe)
-            if not c.hidden then
+            -- between pulls everything should be readable: if it isn't, skip the moment. In a fight, carry on below.
+            if inCombat or not c.hidden then
                 local m = { class = mr.class, role = mr.role }
                 for _, d in ipairs(defs) do
                     local key = d.key
@@ -389,8 +397,20 @@ local function Sample(dt)
                             end
                             for s in pairs(e.srcs) do if names[s] then srcs[#srcs + 1] = s end end
                         end
-                        -- an unreadable buff could be the one we're looking for: don't call it missing
-                        if not (c.partial and frac == 0) then
+                        local unsure = c.hidden or c.partial
+                        local carried = false
+                        if inCombat and st.up and frac < (st.frac or 1) then
+                            -- in a fight the game can hide buffs: one that was up stays up until it runs out
+                            local runsOut = st.exp and st.exp > 0 and now >= st.exp
+                            if not runsOut then
+                                frac, srcs, carried = st.frac or 1, st.srcs or srcs, true
+                            end
+                        end
+                        if carried then cur.carried = (cur.carried or 0) + dt end
+                        -- not found, but some buffs couldn't be read: only count it missing if it was missing before
+                        local skip = frac == 0 and unsure and not (inCombat and st.up == false)
+                        if not carried and frac > 0 and e then st.exp = e.exp end
+                        if not skip then
                             local segsM = mr.s[key]
                             if not segsM then segsM = {}; mr.s[key] = segsM end
                             for seg, on in pairs(active) do
@@ -468,6 +488,7 @@ local function Sample(dt)
                                 st.downAt, st.segs, st.boss = nil, nil, nil
                             end
                             st.up, st.srcs = up, srcs
+                            if not carried then st.frac = frac end
                         end
                     else
                         st.up, st.downAt, st.segs = nil, nil, nil
@@ -662,13 +683,13 @@ function U.Summary(run, seg, bossIdx)
 end
 
 function U.SegText(seg)
-    return seg == "boss" and "boss fights" or (seg == "combat" and "in combat" or "whole run")
+    return seg == "boss" and "during boss fights" or (seg == "combat" and "during fights" or "over the whole run")
 end
 
 function U.PostSummary(run, seg, bossIdx)
     local S = U.Summary(run, seg, bossIdx)
-    if #S.defs == 0 then ns.Print("nothing to post yet for " .. U.SegText(seg) .. ".") return end
-    local where = S.boss and S.boss.n or U.SegText(seg)
+    if #S.defs == 0 then ns.Print("nothing to post yet " .. U.SegText(seg) .. ".") return end
+    local where = S.boss and ("against " .. S.boss.n) or U.SegText(seg)
     local lines = {}
     local bits, never = {}, {}
     for _, dd in ipairs(S.defs) do
@@ -677,8 +698,8 @@ function U.PostSummary(run, seg, bossIdx)
             bits[#bits + 1] = dd.title .. " " .. math.floor(dd.pct * 100 + 0.5) .. "%" .. (dd.d > 0 and (" (" .. dd.d .. " drop" .. (dd.d == 1 and "" or "s") .. ")") or "")
         end
     end
-    if #bits == 0 then ns.Print("no buffs were up during " .. where .. ".") return end
-    lines[#lines + 1] = "Buff uptime, " .. where .. " - " .. U.RunTitle(run) .. " (" .. ns.Fmt(S.secs) .. "): " .. table.concat(bits, ", ")
+    if #bits == 0 then ns.Print("no buffs were up " .. where .. ".") return end
+    lines[#lines + 1] = "Buff uptime " .. where .. " - " .. U.RunTitle(run) .. " (" .. ns.Fmt(S.secs) .. "): " .. table.concat(bits, ", ")
     -- the lowest player and buff pairs worth a look
     local low = {}
     for _, row in ipairs(S.members) do

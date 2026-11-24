@@ -13,7 +13,7 @@ local ROW_H = 34
 
 local SEGS = {
     { key = "boss", text = "Boss fights", tip = "Only while a boss was being fought." },
-    { key = "combat", text = "In combat", tip = "Every fight, bosses and trash." },
+    { key = "combat", text = "All fights", tip = "Every fight, bosses and trash." },
     { key = "all", text = "Whole run", tip = "From entering to leaving, between pulls too." },
 }
 
@@ -63,6 +63,14 @@ local function When(t)
     if ago < 2 and date("%Y%m%d", time() - 86400) == day then return "Yesterday " .. date("%H:%M", t) end
     if ago < 6 then return date("%a %H:%M", t) end
     return (date("%d %b", t):gsub("^0", ""))
+end
+
+local SHORT = { fort = "Stamina", spirit = "Spirit", motw = "Mark", int = "Int", bless = "Bless", bshout = "Shout",
+                tsa = "Trueshot", shadow = "Shadow", flask = "Flask", food = "Food" }
+local function ShortTitle(dd)
+    if SHORT[dd.key] then return SHORT[dd.key] end
+    local w = (dd.title or ""):match("^[%w'%-]+") or dd.title or ""
+    return #w > 10 and (w:sub(1, 9) .. ".") or w
 end
 
 local function Plural(n, one, many) return n .. " " .. (n == 1 and one or (many or (one .. "s"))) end
@@ -150,15 +158,15 @@ function UI.BuildUptime(parent)
     L.pct:SetPoint("CENTER", L.ring, "CENTER", 0, 6)
     L.pctL = W.Text(L, 9, "M", "", C.muted, "CENTER")
     L.pctL:SetPoint("TOP", L.pct, "BOTTOM", 0, -3)
-    L.stats = {}
-    for i, lab in ipairs({ "measured", "drops", "avg. rebuff" }) do
-        local y = -48 - (i - 1) * 40
-        local n = W.Text(L, 17, "S", "-", C.text)
-        n:SetPoint("TOPLEFT", 160, y)
-        local l = W.Text(L, 9, "M", lab:upper(), C.muted)
-        l:SetPoint("TOPLEFT", n, "BOTTOMLEFT", 1, -2)
-        L.stats[i] = { n = n, l = l }
-    end
+    L.say = W.Text(L, 13, "S", "", C.text)
+    L.say:SetPoint("TOPLEFT", 156, -54)
+    L.say:SetWidth(LW - 156 - 18)
+    L.say:SetJustifyH("LEFT")
+    if L.say.SetSpacing then L.say:SetSpacing(3) end
+    L.saySub = W.Text(L, 10, "R", "", C.muted)
+    L.saySub:SetPoint("TOPLEFT", L.say, "BOTTOMLEFT", 0, -8)
+    L.saySub:SetWidth(LW - 156 - 18)
+    L.saySub:SetJustifyH("LEFT")
     L.footIcon = W.Icon(L, "info", 11, C.muted)
     L.footIcon:SetPoint("TOPLEFT", 20, -176)
     L.foot = W.Text(L, 10, "R", "", C.sec)
@@ -170,17 +178,17 @@ function UI.BuildUptime(parent)
     L.footHit:SetScript("OnEnter", function(self)
         local vis, src = U.Visibility()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Buffs in combat", 1, 1, 1)
+        GameTooltip:SetText("Buffs during fights", 1, 1, 1)
         local t = {
-            unknown = "Muster hasn't seen a fight in a group yet. After a pull or two it knows whether the game shows other players' buffs during combat.",
-            ok = "The game shows other players' buffs during combat, so fights are measured for everyone.",
-            mixed = "The game shows some players' buffs during combat but not others. Hidden moments are skipped, never counted as missing.",
-            hidden = "The game hides other players' buffs during combat, so In combat and Boss fights only count your own buffs. Between pulls everyone is measured.",
+            unknown = "Muster hasn't seen a fight in a group yet. After a pull or two it knows whether the game shows buffs during fights.",
+            ok = "The game shows buffs during fights, so fights are measured directly.",
+            mixed = "During fights the game hides some buffs. A buff that was up before stays counted as up until it runs out (or the player dies), so fight numbers are a close estimate. Between pulls everything is read directly.",
+            hidden = "During fights the game hides buffs. A buff that was up before stays counted as up until it runs out (or the player dies), so fight numbers are a close estimate. Between pulls everything is read directly.",
         }
         GameTooltip:AddLine(t[vis], 0.75, 0.77, 0.8, true)
         if vis ~= "unknown" and src ~= "unknown" then
             GameTooltip:AddLine(" ")
-            GameTooltip:AddLine(src == "ok" and "Who cast a buff can be seen in combat too." or "Who cast a buff can't be seen in combat; buffers are credited from between pulls.", 0.6, 0.62, 0.66, true)
+            GameTooltip:AddLine(src == "ok" and "Who cast a buff can be seen during fights too." or "Who cast a buff can't be seen during fights; buffers are credited from between pulls.", 0.6, 0.62, 0.66, true)
         end
         GameTooltip:Show()
     end)
@@ -251,7 +259,7 @@ function UI.BuildUptime(parent)
             r.pct:SetText("")
             W.SetColor(r.title, C.muted)
             r.bar:SetValue(0, C.track, true)
-            r.sub:SetText("Not cast by anyone")
+            r.sub:SetText("Nobody had it, so it isn't counted")
             return
         end
         local col = Heat(dd.pct)
@@ -261,10 +269,10 @@ function UI.BuildUptime(parent)
         W.SetColor(r.pct, col)
         r.bar:SetValue(dd.pct, col)
         local bits = {}
-        if dd.d > 0 then bits[#bits + 1] = Plural(dd.d, "drop")
-        elseif dd.pct < 0.995 then bits[#bits + 1] = "missing on some players"
-        else bits[#bits + 1] = "never fell off" end
-        if dd.r > 0 then bits[#bits + 1] = "back in " .. Mid(dd.rs / dd.r) end
+        if dd.d > 0 then bits[#bits + 1] = "Fell off " .. Plural(dd.d, "time")
+        elseif dd.pct < 0.995 then bits[#bits + 1] = "Some players never had it"
+        else bits[#bits + 1] = "Never fell off" end
+        if dd.r > 0 then bits[#bits + 1] = "back after " .. Mid(dd.rs / dd.r) end
         if dd.optional then bits[#bits + 1] = "optional" end
         r.sub:SetText(table.concat(bits, "  ·  "))
     end, 2)
@@ -300,19 +308,19 @@ function UI.BuildUptime(parent)
 
     -- column header for the heat map
     local head = CreateFrame("Frame", nil, R)
-    head:SetHeight(34)
+    head:SetHeight(46)
     v.head = head
     head.name = W.Heading(head, "Player")
     head.name:SetPoint("BOTTOMLEFT", 12, 6)
     head.overall = CreateFrame("Button", nil, head)
     head.overall:SetSize(OVERALL_W, 22)
     head.overall:SetPoint("BOTTOMRIGHT", -8, 2)
-    head.overall.t = W.Heading(head.overall, "Overall")
+    head.overall.t = W.Heading(head.overall, "All buffs")
     head.overall.t:SetPoint("RIGHT", 0, 0)
     head.overall.s = W.Icon(head.overall, "chevron", 11, C.accent)
     head.overall.s:SetPoint("RIGHT", head.overall.t, "LEFT", -4, 0)
     head.overall:SetScript("OnClick", function() v.sortName = not v.sortName; UI.Refresh() end)
-    W.Tip(head.overall, "Sort", "Click to switch between lowest first and by name.")
+    W.Tip(head.overall, "All buffs", "Each player's number across every counted buff. Click to sort lowest first or by name.")
     head.tiles = {}
     local hdiv = R:CreateTexture(nil, "ARTWORK")
     hdiv:SetHeight(1)
@@ -366,6 +374,36 @@ function UI.BuildUptime(parent)
         return c
     end
 
+    -- the colour key and a line on how to read the view, at the bottom of the panel
+    R.key = CreateFrame("Frame", nil, R)
+    R.key:SetHeight(18)
+    R.key:SetPoint("BOTTOMLEFT", 20, 14)
+    R.key:SetPoint("BOTTOMRIGHT", -20, 14)
+    local kx = 0
+    R.key.items = {}
+    for _, k in ipairs({ { C.good, "95% or more" }, { C.warn, "80 to 94%" }, { C.bad, "under 80%" } }) do
+        local sw = CreateFrame("Frame", nil, R.key)
+        sw:SetSize(12, 12)
+        sw:SetPoint("LEFT", kx, 0)
+        W.Round(sw, W.Mix(C.card, k[1], 0.45), 3)
+        local t = W.Text(R.key, 10, "R", k[2], C.sec)
+        t:SetPoint("LEFT", sw, "RIGHT", 6, 0)
+        kx = kx + 18 + (t:GetStringWidth() or 60) + 18
+        R.key.items[#R.key.items + 1] = sw
+        R.key.items[#R.key.items + 1] = t
+    end
+    local dash = R.key:CreateTexture(nil, "ARTWORK")
+    dash:SetSize(8, 2); dash:SetPoint("LEFT", kx + 2, 0)
+    dash:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
+    local dt = W.Text(R.key, 10, "R", "not needed", C.sec)
+    dt:SetPoint("LEFT", dash, "RIGHT", 8, 0)
+    R.key.hover = W.Text(R.key, 10, "R", "Hover a box for details", C.muted, "RIGHT")
+    R.key.hover:SetPoint("RIGHT", 0, 0)
+    R.key.grid = { dash, dt }
+    R.explain = W.Cell(R, 10, "R", 600, C.muted)
+    R.explain:SetPoint("BOTTOMLEFT", 20, 16)
+    R.explain:SetText("Kept up: how much of the time their buffs stayed up  ·  Avg rebuff: how fast they put one back")
+
     v.players = W.List(R, UI.MAXH, ROW_H, function(p)
         local r = CreateFrame("Frame", nil, p)
         r.bg = W.Round(r, C.card, 9)
@@ -406,7 +444,7 @@ function UI.BuildUptime(parent)
                 local col = Heat(p)
                 c.bg:SetShown(true)
                 c.bg:SetColor(W.Mix(C.card, col, p >= 0.995 and 0.18 or 0.30))
-                c.t:SetText(p >= 0.995 and "100" or tostring(math.floor(p * 100 + 0.5)))
+                c.t:SetText(Pct(p >= 0.995 and 1 or p))
                 W.SetColor(c.t, W.Mix(col, C.text, 0.25))
                 c.dash:Hide()
             else
@@ -559,8 +597,8 @@ function UI.BuildUptime(parent)
         local rw = (UI.CW - LW - GAP) - 28 - 8
         local avail = rw - NAME_W - OVERALL_W - 12
         local n = math.max(1, #list)
-        local step = math.max(30, math.min(104, math.floor(avail / n)))
-        local cw = math.max(26, math.min(52, step - 8))
+        local step = math.max(38, math.min(104, math.floor(avail / n)))
+        local cw = math.max(34, math.min(56, step - 8))
         local x = {}
         for i = 1, #list do x[i] = NAME_W + (i - 1) * step + math.floor((step - cw) / 2) end
         cols = { list = list, x = x, step = step, cw = cw }
@@ -578,16 +616,17 @@ function UI.BuildUptime(parent)
         self.head:SetPoint("TOPLEFT", 14, -top)
         self.head:SetPoint("TOPRIGHT", -22, -top)
         self.hdiv:ClearAllPoints()
-        self.hdiv:SetPoint("TOPLEFT", 14, -(top + 36))
-        self.hdiv:SetPoint("TOPRIGHT", -14, -(top + 36))
+        self.hdiv:SetPoint("TOPLEFT", 14, -(top + 48))
+        self.hdiv:SetPoint("TOPRIGHT", -14, -(top + 48))
         self.players:ClearAllPoints()
-        self.players:SetPoint("TOPLEFT", 14, -(top + 42))
-        self.players:SetPoint("TOPRIGHT", -14, -(top + 42))
-        self.players:Fit(h - TOOL - top - 42 - 14)
+        self.players:SetPoint("TOPLEFT", 14, -(top + 54))
+        self.players:SetPoint("TOPRIGHT", -14, -(top + 54))
+        self.players:Fit(h - TOOL - top - 54 - 44)
         self.buffers:ClearAllPoints()
         self.buffers:SetPoint("TOPLEFT", 14, -top)
         self.buffers:SetPoint("TOPRIGHT", -14, -top)
-        self.buffers:Fit(h - TOOL - top - 14)
+        self.buffers:Fit(h - TOOL - top - 44)
+        self.right.explain:SetWidth(UI.CW - LW - GAP - 40)
         self.right.banner.text:SetWidth(UI.CW - LW - GAP - 28 - 44)
     end
 
@@ -691,15 +730,23 @@ function UI.BuildUptime(parent)
         L.ring:SetValue(S.pct or 0, W.Mix(col, C.text, 0.15), col)
         L.pct:SetText(Pct(S.pct))
         W.SetColor(L.pct, S.pct and C.text or C.muted)
-        L.pctL:SetText(S.boss and S.boss.n:upper() or U.SegText(seg):upper())
-        L.stats[1].n:SetText(S.secs >= 1 and Short(S.secs) or "-")
-        L.stats[2].n:SetText(tostring(S.drops))
-        W.SetColor(L.stats[2].n, S.drops > 0 and C.warn or C.text)
-        L.stats[3].n:SetText(S.rebuffs > 0 and Mid(S.rs / S.rebuffs) or "-")
-        L.stats[1].l:SetText(S.boss and "BOSS TIME" or (seg == "boss" and "BOSS TIME" or (seg == "combat" and "FIGHT TIME" or "RUN TIME")))
+        L.pctL:SetText("UP")
+        local when = S.boss and ("against " .. S.boss.n) or ({ boss = "during boss fights", combat = "during fights", all = "over the whole run" })[seg]
+        if S.pct then
+            L.say:SetText("Buffs were up " .. Hex(col) .. Pct(S.pct) .. "|r of the time " .. when .. ".")
+        else
+            L.say:SetText("Nothing measured " .. when .. " yet.")
+        end
+        local sub = { Mid(S.secs) .. " measured" }
+        if S.drops > 0 then
+            sub[#sub + 1] = "Buffs fell off " .. Plural(S.drops, "time") .. (S.rebuffs > 0 and (", back after " .. Mid(S.rs / S.rebuffs) .. " on average") or "")
+        elseif S.pct then
+            sub[#sub + 1] = "Nothing fell off"
+        end
+        L.saySub:SetText(table.concat(sub, "\n"))
         local vis = U.Visibility()
-        local VIS = { unknown = { "In combat: not checked yet", C.muted }, ok = { "In combat: everyone's buffs readable", C.good },
-                      mixed = { "In combat: some buffs hidden", C.warn }, hidden = { "In combat: only your own buffs", C.warn } }
+        local VIS = { unknown = { "Fights: not checked yet", C.muted }, ok = { "Fights: buffs read directly", C.good },
+                      mixed = { "Fights: hidden buffs counted until they run out", C.warn }, hidden = { "Fights: hidden buffs counted until they run out", C.warn } }
         L.foot:SetText(VIS[vis][1]); W.SetColor(L.foot, VIS[vis][2]); W.SetColor(L.footIcon, VIS[vis][2])
         L.bhint:SetText(#S.defs > 0 and Plural(#S.defs, "buff") or "")
         local nodata = S.secs < 1 or #S.defs == 0
@@ -707,7 +754,7 @@ function UI.BuildUptime(parent)
 
         -- banner: buffs hidden in combat matters for combat and boss slices
         local R = self.right
-        local showBanner = (vis == "hidden" or vis == "mixed") and seg ~= "all" and not nodata
+        local showBanner = false
         if showBanner ~= R.banner:IsShown() then R.banner:SetShown(showBanner); self:Layout() end
         if showBanner then
             R.banner.text:SetText(vis == "hidden" and "The game hides other players' buffs in combat here, so this only counts your own. Whole run measures everyone."
@@ -720,6 +767,8 @@ function UI.BuildUptime(parent)
         R.tab:SetShown(not S.boss)
         if S.boss then tab = "players" end
         self.none:Hide()
+        R.key:SetShown(not nodata and tab == "players")
+        R.explain:SetShown(not nodata and tab == "buffers")
         if nodata then
             self.head:Hide(); self.hdiv:Hide(); self.players:Hide(); self.buffers:Hide()
             self.none:Show()
@@ -736,7 +785,7 @@ function UI.BuildUptime(parent)
             self.buffers:Hide()
             self.head:Show(); self.hdiv:Show(); self.players:Show()
             Columns(S.defs)
-            for _, t in ipairs(self.head.tiles) do t:Hide() end
+            for _, t in ipairs(self.head.tiles) do t:Hide(); if t.lab then t.lab:Hide() end end
             for i, dd in ipairs(cols.list) do
                 local t = self.head.tiles[i]
                 if not t then
@@ -748,9 +797,15 @@ function UI.BuildUptime(parent)
                 end
                 t.dd = dd
                 t:ClearAllPoints()
-                t:SetPoint("BOTTOMLEFT", self.head, "BOTTOMLEFT", cols.x[i] + math.floor((cols.cw - 22) / 2), 4)
+                t:SetPoint("BOTTOMLEFT", self.head, "BOTTOMLEFT", cols.x[i] + math.floor((cols.cw - 22) / 2), 18)
                 t:SetIcon(dd.icon, dd.never and C.line or W.Mix(C.edge, Heat(dd.pct), 0.5), dd.never)
                 t:Show()
+                if not t.lab then t.lab = W.Cell(self.head, 9, "M", 60, C.muted, "CENTER") end
+                t.lab:ClearAllPoints()
+                t.lab:SetPoint("TOP", t, "BOTTOM", 0, -4)
+                t.lab:SetWidth(cols.step - 2)
+                t.lab:SetText(ShortTitle(dd):upper())
+                t.lab:SetShown(cols.step >= 40)
             end
             local rows = {}
             for _, row in ipairs(S.members) do rows[#rows + 1] = row end

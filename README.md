@@ -42,7 +42,7 @@ Seconds only count when they're fair: the player needs the buff, someone in the 
 
 ## Limits
 
-The Check and Roster tabs, and casting, work out of combat and between pulls: they pause during fights and update as soon as the fight ends. Uptime keeps measuring during fights, but if the game hides other players' buffs in combat, those moments are skipped (never counted as missing) and the tab says so. Flasks, elixirs, food and world buffs are matched by their English names.
+The Check and Roster tabs, and casting, work out of combat and between pulls: they pause during fights and update as soon as the fight ends. Uptime keeps measuring during fights. The game hides some buff details then, so a buff that was up when the fight started counts as up until it runs out, and the tab says when fight numbers are partly estimated. Flasks, elixirs, food and world buffs are matched by their English names.
 
 ## Found a bug, or have an idea?
 

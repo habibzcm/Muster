@@ -130,12 +130,29 @@ function ns.RebuildDefs()
     end)
 end
 
+-- Remember which buffs an aura ID belongs to (learned when the name is visible too).
+function ns.LearnAuraId(id, defs)
+    if not (type(id) == "number" and id > 0 and ns.db) or #defs == 0 then return end
+    if idIndex[id] then return end   -- already known from the built-in list
+    ns.db.learnedIds = ns.db.learnedIds or {}
+    local known = ns.db.learnedIds[id]
+    if known then return end
+    local keys = {}
+    for _, d in ipairs(defs) do keys[#keys + 1] = d.key end
+    ns.db.learnedIds[id] = keys
+end
+
 function ns.DefsFor(a)
     local out, seen = {}, {}
     local function add(list)
         for _, d in ipairs(list or {}) do if not seen[d] then seen[d] = true; out[#out + 1] = d end end
     end
-    if a.id then add(idIndex[a.id]) end
+    if a.id then
+        add(idIndex[a.id])
+        -- learned IDs only stand in when the name is hidden; a visible name always decides
+        local learned = not a.name and ns.db and ns.db.learnedIds and ns.db.learnedIds[a.id]
+        if learned then for _, k in ipairs(learned) do if ns.defByKey[k] then add({ ns.defByKey[k] }) end end end
+    end
     local n = lower(a.name)
     if n then
         add(nameIndex[n])
@@ -159,25 +176,41 @@ end
 local hasC = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
 ns.apiName = hasC and "C_UnitAuras" or (UnitAura and "UnitAura" or "none")
 
+-- Returns the readable buffs, how many were unreadable, and how many slots came back empty in the middle of
+-- the list (in combat the game can hide single entries; reading stops only after several empty slots in a row).
 local function ReadAuras(unit)
-    local list, secret = {}, 0
+    local list, secret, gaps, empty = {}, 0, 0, 0
     for i = 1, 60 do
         local a
         if hasC then
             local ok, data = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
-            if not ok or not data then break end
-            a = { id = plain(data.spellId), name = plain(data.name), icon = plain(data.icon),
-                  count = plain(data.applications), dur = plain(data.duration), exp = plain(data.expirationTime),
-                  src = plain(data.sourceUnit) }
+            if not ok then break end
+            if not data then
+                empty = empty + 1
+                if empty >= 3 then break end
+            else
+                a = { id = plain(data.spellId), name = plain(data.name), icon = plain(data.icon),
+                      count = plain(data.applications), dur = plain(data.duration), exp = plain(data.expirationTime),
+                      src = plain(data.sourceUnit) }
+            end
         elseif UnitAura then
             local ok, name, icon, count, _, dur, exp, src, _, _, id = pcall(UnitAura, unit, i, "HELPFUL")
-            if not ok or name == nil then break end
-            a = { id = plain(id), name = plain(name), icon = plain(icon), count = plain(count),
-                  dur = plain(dur), exp = plain(exp), src = plain(src) }
+            if not ok then break end
+            if name == nil then
+                empty = empty + 1
+                if empty >= 3 then break end
+            else
+                a = { id = plain(id), name = plain(name), icon = plain(icon), count = plain(count),
+                      dur = plain(dur), exp = plain(exp), src = plain(src) }
+            end
         else
             break
         end
-        if a.id == nil and a.name == nil then
+        if a and empty > 0 then gaps = gaps + empty end
+        if a then empty = 0 end
+        if not a then
+            -- an empty slot: counted as a gap only if a buff follows it
+        elseif a.id == nil and a.name == nil then
             secret = secret + 1
         else
             if not a.icon and a.id then a.icon = SpellIcon(a.id) end
@@ -187,7 +220,7 @@ local function ReadAuras(unit)
             list[#list + 1] = a
         end
     end
-    return list, secret
+    return list, secret, gaps
 end
 
 local function Tokens()
