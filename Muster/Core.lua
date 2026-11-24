@@ -1,7 +1,7 @@
 -- Muster - core: reads the group's buffs out of combat and works out who has what and who still needs what.
 local ADDON_NAME, ns = ...
 local D = ns.Data
-ns.VERSION = "0.6.0-beta"
+ns.VERSION = "0.6.0"
 
 local DEFAULTS = {
     scale = 1, expireSecs = 180, consumableSecs = 300, hideIdle = false,

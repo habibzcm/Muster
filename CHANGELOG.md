@@ -1,6 +1,6 @@
 # Muster
 
-## 0.6.0-beta
+## 0.6.0
 - **New Uptime tab: how well buffs were kept up.** Muster records every dungeon and raid by itself and shows, for each buff, how much of the time it was actually up - for boss fights, all fights, or the whole run, in plain words: "Buffs were up 97% of the time during fights."
   - **Group uptime ring** and a line per buff with its percentage, how often it fell off and how fast it came back.
   - **Players:** a heat map of every player against every buff (green 95%+, amber 80%+, red below). Hover a cell for time up, time missing, drops, rebuff time and who cast it last. Lowest first, or by name.
@@ -14,7 +14,7 @@
 - Commands: `/muster uptime` opens the tab; `/muster uptime start | stop | post`.
 - The header tabs are slightly narrower to make room for the new tab, and the line under the title no longer runs into them.
 
-## 0.5.0-beta
+## 0.5.0
 - Click to cast: click a name on your own class's card, or a buff tile in the Roster or the player panel, to cast that buff on them. Shift-click casts the group version on their party (Prayer of Fortitude, Arcane Brilliance, Gift of the Wild, Greater Blessings). Right-click shows all of their buffs.
 - A "Party" or "Group N" button on each of your buffs casts the group version on the party missing it most; shouts and auras get a "Cast" button.
 - Buff next: bind a key in Settings. Each press buffs the next player who needs one of your buffs, tanks first, and uses the group version when 3 or more in a party need it. Works with the window closed.

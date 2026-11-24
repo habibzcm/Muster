@@ -2,7 +2,7 @@
 ## Title: Muster
 ## Notes: See every group member's buffs in one table, and what each person is missing, for dungeons and raids.
 ## Author: Habibz
-## Version: 0.6.0-beta
+## Version: 0.6.0
 ## IconTexture: Interface\AddOns\Muster\media\logo
 ## SavedVariables: MusterDB
 
